@@ -5,7 +5,7 @@ server (server components and server actions), so the browser never talks to the
 
 ## UI work without the backend code
 
-The API is live at `https://api.taza.webspec.in`, with real data (cities, categories, products, pictures). You only need this repository.
+The API is live at `https://api.tazahat.webspec.in`, with real data (cities, categories, products, pictures). You only need this repository.
 
 ```bash
 git clone https://github.com/Webspec-Solutions-LLP/TazaHat-Frontend.git
@@ -24,7 +24,7 @@ npm run dev                      # http://localhost:3000
 
 ## Branches
 
-`master` is deployed by Jenkins to https://taza.webspec.in (Docker image build, key and API address are passed as build arguments,
+`master` is deployed by Jenkins to https://tazahat.webspec.in (Docker image build, key and API address are passed as build arguments,
 see `Jenkinsfile` and `Dockerfile`). Work on a branch and open a pull request; merging into `master` deploys.
 
 ## Useful commands

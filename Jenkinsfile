@@ -5,8 +5,8 @@ pipeline {
     // deploy/tenants/<tenant>.env hold each brand's containers, ports, domains and database). Work on master, then merge master into machranga to release there.
     environment {
         IMAGE_TAG = "latest"
-        // Server-wide proxy network (managed by the MONGO-DB infra repo).
-        NETWORK_NAME = "proxy-net"
+        // limited docker builder (created by the build stage when it is missing); NETWORK_NAME comes from deploy/tenants/<tenant>.env
+        BUILDER = "tazahat-builder"
         NODE_ENV = "production"
     }
 
@@ -54,8 +54,12 @@ pipeline {
                 sh '''
                       set -e
                       docker version
+                      # Builds run in a builder with a CPU and memory limit (other live sites share this server), one TazaHat build at a time.
+                      docker buildx inspect "$BUILDER" >/dev/null 2>&1 || docker buildx create --name "$BUILDER" --driver docker-container \
+                        --driver-opt memory=3g --driver-opt cpu-period=100000 --driver-opt cpu-quota=250000
+                      exec 9>"/tmp/${BUILDER}.lock"; flock 9
                       GOOGLE_MAPS_KEY="$(cat "$GOOGLE_MAPS_KEY_FILE")"
-                      docker build --pull \
+                      docker buildx build --builder "$BUILDER" --load --pull \
                         --build-arg API_BASE_URL="$API_BASE_URL" \
                         --build-arg BRAND="$TENANT" \
                         --build-arg NEXT_PUBLIC_GOOGLE_MAPS_API_KEY="$GOOGLE_MAPS_KEY" \
