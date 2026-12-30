@@ -53,7 +53,7 @@ export default function OfferLayout3({ products }: { products?: Product[] }) {
   const money = new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: text.currency,
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2, trailingZeroDisplay: "stripIfInteger",
   });
   const dealProducts: Record<string, Product> = Object.fromEntries(
     text.deals.map(deal => {

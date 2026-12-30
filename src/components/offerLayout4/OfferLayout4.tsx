@@ -110,7 +110,7 @@ export default function OfferLayout4({ products, tabs }: { products?: CatalogPro
   const money = new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: text.currency,
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2, trailingZeroDisplay: "stripIfInteger",
   });
   const allDeals = (products ?? text.deals) as Deal[];
   const allTabs: StealTab[] = (tabs ?? text.tabs).map(tab => {

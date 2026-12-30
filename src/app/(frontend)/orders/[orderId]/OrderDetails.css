@@ -165,3 +165,6 @@
 
 .order-invoice-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;border:1px solid var(--primary,#16a34a);color:var(--primary,#16a34a);font-weight:600;font-size:13px;text-decoration:none;background:transparent;white-space:nowrap}
 .order-invoice-btn:hover{background:var(--primary,#16a34a);color:#fff}
+.order-pay-btn{display:block;width:100%;margin-top:10px;padding:11px 14px;border:0;border-radius:10px;background:#0875d1;color:#fff;font-weight:700;font-size:14px;cursor:pointer}
+.order-pay-btn:hover{background:#075da5}
+.order-pay-btn:disabled{opacity:.6;cursor:default}

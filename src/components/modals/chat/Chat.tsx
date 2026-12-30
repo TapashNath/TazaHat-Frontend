@@ -12,6 +12,7 @@ import { MAX_VOICE_SECONDS, uploadChatMedia, useVoiceRecorder, type VoiceResult 
 import { useLanguage } from "@/lib/language";
 import VoiceBubble from "./VoiceBubble";
 import { chatOlderAction, chatOpenAction, chatRateAction, chatReadAction, chatSendAction, chatShortcutRunAction, type ChatProductTag, chatShortcutsAction, type ChatShortcut, chatTypingAction, type ChatMedia, type ChatMsg } from "@/app/chat-actions";
+import { dayFromToday, nowMs, shopDay, shopText } from "@/lib/time";
 
 /** a message on screen: the saved one, or one still being sent / that failed (kept with its own id so a retry never duplicates it) */
 type Row = ChatMsg & { state?: "sending" | "failed"; /** kept so a failed message can be sent again */ retry?: { media?: ChatMedia; blob?: Blob; kind?: "image" | "voice"; transcript?: string; seconds?: number; waveform?: number[] } };
@@ -28,15 +29,13 @@ export interface ChatProps {
 
 export const OPEN_CHAT_EVENT = "tazahat:open-chat";
 
-const timeOf = (iso: string) => new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }).format(new Date(iso));
-const dayKey = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+const timeOf = (iso: string) => shopText(iso, { hour: "numeric", minute: "2-digit" });
+const dayKey = (iso: string) => shopDay(iso);
 function dayLabel(iso: string) {
   const key = dayKey(iso);
-  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-  const yesterday = new Date(Date.now() - 86_400_000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-  if (key === today) return "Today";
-  if (key === yesterday) return "Yesterday";
-  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+  if (key === shopDay()) return "Today";
+  if (key === dayFromToday(-1)) return "Yesterday";
+  return shopText(iso, { day: "numeric", month: "long", year: "numeric" });
 }
 const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `c${Date.now()}${Math.random().toString(36).slice(2, 8)}`);
 
@@ -287,7 +286,7 @@ export default function Chat({ onClose, product, tag: tagProp = null, requestClo
   const [ticketMode, setTicketMode] = useState(startInTicketMode);
   const send = async (text: string, opts: { clientId?: string; retry?: boolean; blob?: Blob; kind?: "image" | "voice"; seconds?: number; transcript?: string; waveform?: number[]; preview?: string; ticket?: boolean; card?: ChatProductTag } = {}) => {
     const clientId = opts.clientId ?? newId();
-    const now = new Date().toISOString();
+    const now = new Date(nowMs()).toISOString();
     const local: Row = { id: `local-${clientId}`, threadId: "", text, card: opts.card ? { kind: "product", title: opts.card.title, subtitle: opts.card.subtitle, price: opts.card.price, image: opts.card.image, url: opts.card.url } : null, fromSupport: false, createdAt: now, readAt: null, clientId, ticket: opts.ticket === true, imageUrl: opts.kind === "image" ? opts.preview ?? null : null, voiceUrl: opts.kind === "voice" && opts.blob ? URL.createObjectURL(opts.blob) : null, voiceSeconds: opts.seconds ?? null, transcript: opts.transcript || null, waveform: opts.waveform ?? [], legacyMedia: null, state: "sending", retry: { blob: opts.blob, kind: opts.kind, seconds: opts.seconds, transcript: opts.transcript, waveform: opts.waveform } };
     if (!opts.retry) setRows((cur) => [...cur, local]);
     else setRows((cur) => cur.map((r) => (r.clientId === clientId ? { ...r, state: "sending" } : r)));

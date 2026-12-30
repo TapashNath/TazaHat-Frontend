@@ -24,6 +24,7 @@ import { fallbackImage, isRemoteImage } from "../../lib/api";
 import "./TodayDeals.css";
 import VariantChips from "@/components/products/VariantChips";
 import CompareButton from "@/components/products/CompareButton";
+import { nowMs } from "@/lib/time";
 
 
 const textMap: Record<SupportedLang, typeof englishText> = {
@@ -48,7 +49,7 @@ export default function TodalDeals({ products, deal }: { products?: Product[]; d
   const text = textMap[language];
   const catalog = catalogMap[language];
   const dealProducts = products ?? catalog.products;
-  const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: catalog.currency, maximumFractionDigits: 0 });
+  const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: catalog.currency, minimumFractionDigits: 2, trailingZeroDisplay: "stripIfInteger" });
   const [remaining, setRemaining] = useState<number | null>(null);
   const [showFloatingTimer, setShowFloatingTimer] = useState(false);
   const [navbarOffset, setNavbarOffset] = useState(72);
@@ -57,8 +58,8 @@ export default function TodalDeals({ products, deal }: { products?: Product[]; d
     // the timer counts to the end the CRM set, by the server's clock; without an end there is no timer, and when it reaches zero the section goes
     if (!deal?.endsAt) { setRemaining(null); return; }
     const end = new Date(deal.endsAt).getTime();
-    const skew = new Date(deal.now).getTime() - Date.now();
-    const tick = () => setRemaining(Math.max(0, Math.floor((end - (Date.now() + skew)) / 1000)));
+    const skew = new Date(deal.now).getTime() - nowMs();
+    const tick = () => setRemaining(Math.max(0, Math.floor((end - (nowMs() + skew)) / 1000)));
     tick();
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);

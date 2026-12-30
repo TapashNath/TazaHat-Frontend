@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { cancelOrderAction, cancelOrderItemAction, editOrderAction, myOrderAction, type MyOrderDetail, type OrderEditInput } from "@/app/checkout-actions";
+import { cancelOrderAction, cancelOrderItemAction, editOrderAction, myOrderAction, payOrderAction, type MyOrderDetail, type OrderEditInput } from "@/app/checkout-actions";
 import AddToOrderDialog from "@/components/orders/AddToOrderDialog";
 import CancelReasonDialog from "@/components/orders/CancelReasonDialog";
 import EditOrderItemDialog from "@/components/orders/EditOrderItemDialog";
@@ -14,13 +14,14 @@ import EditOrderPanel from "@/components/orders/EditOrderPanel";
 import CheckoutDialog, { type DialogSpec } from "@/components/checkout/CheckoutDialog";
 import type { CartItem } from "@/components/modals/cart/Cart";
 import { OrderDetailsSkeleton } from "@/components/skeleton/Skeletons";
-import { fallbackImage, isRemoteImage } from "@/lib/api";
+import { fallbackImage, isRemoteImage, mediaSrc } from "@/lib/api";
 import { STATUS_TEXT, statusGroup } from "@/lib/orderStatus";
 import { type SupportedLang, useLanguage } from "@/lib/language";
 import englishText from "./english.json";
 import bengaliText from "./bengali.json";
 import hindiText from "./hindi.json";
 import "./OrderDetails.css";
+import { shopText } from "@/lib/time";
 
 const textMap: Record<SupportedLang, typeof englishText> = {
   en: englishText,
@@ -31,7 +32,7 @@ const textMap: Record<SupportedLang, typeof englishText> = {
 type Item = MyOrderDetail["items"][number];
 const money = (paisa: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(paisa / 100);
 const when = (iso: string, withTime = false) =>
-  new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}), timeZone: "Asia/Kolkata" });
+  shopText(iso, { day: "2-digit", month: "short", year: "numeric", ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}) });
 
 /** the address as it was when the order was placed (a frozen copy), or the old free text of an old order */
 function addressLines(o: MyOrderDetail): string[] {
@@ -65,8 +66,17 @@ function Details({ reference }: { reference: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    myOrderAction(reference).then(o => { if (!cancelled) setOrder(o); });
+    myOrderAction(reference).then(o => {
+      if (cancelled) return;
+      setOrder(o);
+      // back from the payment page
+      const paid = new URLSearchParams(window.location.search).get("paid");
+      if (!paid) return;
+      setNotice({ text: paid === "test" ? text.paidTestNotice : text.paidNotice, tone: "ok" });
+      window.history.replaceState(null, "", window.location.pathname);
+    });
     return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reference]);
   useEffect(() => {
     if (!notice) return;
@@ -75,6 +85,21 @@ function Details({ reference }: { reference: string }) {
   }, [notice]);
 
   const refresh = async () => setOrder(await myOrderAction(reference));
+  const payOnline = async () => {
+    setBusy(true);
+    const res = await payOrderAction(reference);
+    if (res.ok) { window.location.href = res.payUrl; return; }
+    setBusy(false);
+    setNotice({ text: res.error, tone: "bad" });
+    void refresh(); // it may have been paid meanwhile
+  };
+  // the browser's Back button from the payment page shows this page as it was left
+  useEffect(() => {
+    const back = (e: PageTransitionEvent) => { if (e.persisted) { setBusy(false); void refresh(); } };
+    window.addEventListener("pageshow", back);
+    return () => window.removeEventListener("pageshow", back);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reference]);
   // the shop changed this order: show it at once (if a dialog is open, when it closes)
   const dialogOpen = panel || adding || !!editing || !!cancelling;
   const waitingChange = useRef(false);
@@ -152,22 +177,26 @@ function Details({ reference }: { reference: string }) {
   const active = order.items.filter(i => i.status !== "CANCELLED");
   const delivered = order.items.filter(i => i.status === "DELIVERED").length;
   const estimatedItems = active.reduce((n, i) => n + i.estimatedLinePaisa - i.dressingUnitPaisa * i.quantity, 0);
-  const finalItems = active.reduce((n, i) => n + (i.finalLinePaisa ?? i.estimatedLinePaisa) - i.dressingUnitPaisa * i.quantity, 0);
+  // the dressing is charged on the billed weight too, so the final column has its own amount
+  const finalDressOf = (i: (typeof active)[number]) => i.finalDressingPaisa ?? i.dressingUnitPaisa * i.quantity;
+  const finalItems = active.reduce((n, i) => n + (i.finalLinePaisa ?? i.estimatedLinePaisa) - finalDressOf(i), 0);
+  const finalDressing = active.reduce((n, i) => n + finalDressOf(i), 0);
   const due = Math.max(0, t.billTotalPaisa - order.paidPaisa);
   // fees that were waived or adjusted by the shop: whatever makes the rows add up to the total, so nothing looks unexplained
   const estOther = t.estimatedTotalPaisa - (estimatedItems + t.cuttingFeePaisa + t.deliveryFeePaisa + t.convenienceFeePaisa + t.deliveryTimeFeePaisa - t.couponDiscountPaisa);
-  const finalOther = t.billTotalPaisa - (finalItems + t.cuttingFeePaisa + t.deliveryFeePaisa + t.convenienceFeePaisa + t.deliveryTimeFeePaisa + t.adjustmentPaisa - t.discountPaisa);
+  const finalOther = t.billTotalPaisa - (finalItems + finalDressing + t.deliveryFeePaisa + t.convenienceFeePaisa + t.deliveryTimeFeePaisa + t.adjustmentPaisa - t.discountPaisa);
   // one table: what was estimated when the order was placed next to the final bill (made after packing and weighing)
   const amountRows: { label: string; est: number; fin: number }[] = [
     { label: text.rowItems, est: estimatedItems, fin: finalItems },
-    { label: text.rowDressing, est: t.cuttingFeePaisa, fin: t.cuttingFeePaisa },
+    { label: text.rowDressing, est: t.cuttingFeePaisa, fin: finalDressing },
     { label: text.rowDelivery, est: t.deliveryFeePaisa, fin: t.deliveryFeePaisa },
     { label: text.rowConvenience, est: t.convenienceFeePaisa, fin: t.convenienceFeePaisa },
     { label: text.rowProcessing, est: t.deliveryTimeFeePaisa, fin: t.deliveryTimeFeePaisa },
     { label: text.rowCoupon, est: -t.couponDiscountPaisa, fin: 0 },
     { label: text.rowAdjustment, est: 0, fin: t.adjustmentPaisa },
     { label: text.rowDiscount, est: 0, fin: -t.discountPaisa },
-    { label: text.rowWaived, est: Math.abs(estOther) >= 1 ? estOther : 0, fin: Math.abs(finalOther) >= 1 ? finalOther : 0 },
+    // less than a rupee is only the rounding of the total
+    { label: Math.abs(estOther) < 100 && (!billed || Math.abs(finalOther) < 100) ? text.rowRoundOff : text.rowWaived, est: Math.abs(estOther) >= 1 ? estOther : 0, fin: Math.abs(finalOther) >= 1 ? finalOther : 0 },
   ].filter(r => r.est !== 0 || (billed && r.fin !== 0));
   const places = pickup ? (order.store ? `${order.store.name}${order.store.areaName ? `, ${order.store.areaName}` : ""}${order.store.pincode ? `, ${order.store.pincode}` : ""}` : text.ourStore) : lines.join(" · ") || "—";
 
@@ -226,6 +255,7 @@ function Details({ reference }: { reference: string }) {
                   {billed && <tr><th scope="row">{text.rowDue}</th><td /><td>{money(due)}</td></tr>}
                 </tfoot>
               </table>
+              {(order.payOnlinePaisa ?? 0) > 0 && <button type="button" className="order-pay-btn" disabled={busy} onClick={() => void payOnline()}>{busy ? text.payOpening : text.payOnlineBtn.replace("{amount}", money(order.payOnlinePaisa!))}</button>}
               {(t.discountPaisa + (t.savedPaisa ?? 0)) > 0 && <p className="order-amount-saved">{text.savedOnOrder.replace("{amount}", money(t.discountPaisa + (t.savedPaisa ?? 0)))}</p>}
               {!billed && order.status !== "CANCELLED" && <p className="order-amount-wait">{text.finalBillWaitNote}</p>}
             </section>
@@ -248,7 +278,7 @@ function Details({ reference }: { reference: string }) {
                 return (
                   <article className={`order-product-row${item.status === "CANCELLED" ? " is-cancelled" : ""}`} key={item.id}>
                     <div className="order-product-image">
-                      {item.image && <Image src={item.image} alt={item.name} fill sizes="56px" unoptimized={isRemoteImage(item.image)} onError={fallbackImage} />}
+                      <Image src={mediaSrc(item.image)} alt={item.name} fill sizes="56px" unoptimized={isRemoteImage(mediaSrc(item.image))} onError={fallbackImage} />
                     </div>
                     <div className="order-product-copy">
                       <h3>{name}</h3>

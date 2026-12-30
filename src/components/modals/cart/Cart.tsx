@@ -20,6 +20,10 @@ import englishText from "./english.json";
 import bengaliText from "./bengali.json";
 import hindiText from "./hindi.json";
 
+const rupeesOf = (paisa: number) => Math.round(paisa) / 100;
+/** 450 -> "450", 449.5 -> "449.50" */
+const showPrice = (rupees: number) => (Number.isInteger(rupeesOf(rupees * 100)) ? String(rupeesOf(rupees * 100)) : rupees.toFixed(2));
+
 const textMap: Record<SupportedLang, typeof englishText> = {
   en: englishText,
   bn: bengaliText,
@@ -159,7 +163,17 @@ export default function Cart({
     checkCartAction(checkSignature.split(",").map(k => { const [variantId, cut] = k.split("|"); return { variantId, cuttingTypeId: cut || null }; })).then(result => {
       if (cancelled) return;
       setChecking(false);
-      if (result) setChecks(Object.fromEntries(result.map(r => [`${r.variantId}|${r.cuttingTypeId ?? ""}`, r])));
+      if (result) {
+        const found = Object.fromEntries(result.map(r => [`${r.variantId}|${r.cuttingTypeId ?? ""}`, r]));
+        // carts saved before prices kept their paise are up to a rupee off: put right without asking the customer
+        setCartItems(prev => prev.map(item => {
+          const c = item.variantId ? found[lineKey(item)] : undefined;
+          if (!c || c.pricePaisa === undefined || (c.dressing && !c.dressing.offered)) return item;
+          const dress = c.dressing?.chargePaisa ?? 0, unit = rupeesOf(c.pricePaisa + dress);
+          return unit !== item.price && Math.abs(unit - item.price) < 1 ? { ...item, price: unit, originalPrice: rupeesOf((c.mrpPaisa ?? c.pricePaisa) + dress), dressingCharge: rupeesOf(dress) } : item;
+        }));
+        setChecks(found);
+      }
     });
     return () => { cancelled = true; };
   }, [checkSignature]);
@@ -173,16 +187,16 @@ export default function Cart({
     if (c.state === "upcoming") return { kind: "blocked", message: t.upcoming.replace("{date}", c.availableFromLabel ?? t.expectedSoon), link: true, notify: true };
     if (c.dressingRequired && !c.dressing) return { kind: "blocked", message: t.dressingRequired, link: true };
     if (c.dressing && !c.dressing.offered) return { kind: "blocked", message: t.dressingNotOffered, link: true };
-    const unit = Math.round((c.pricePaisa ?? 0) / 100) + (c.dressing ? Math.round(c.dressing.chargePaisa / 100) : 0);
-    if (c.pricePaisa !== undefined && unit !== item.price) {
+    const unit = rupeesOf((c.pricePaisa ?? 0) + (c.dressing?.chargePaisa ?? 0));
+    if (c.pricePaisa !== undefined && unit !== rupeesOf(item.price * 100)) {
       return {
         kind: "price",
         newPrice: unit,
-        newOriginal: Math.round((c.mrpPaisa ?? 0) / 100) + (c.dressing ? Math.round(c.dressing.chargePaisa / 100) : 0),
+        newOriginal: rupeesOf((c.mrpPaisa ?? 0) + (c.dressing?.chargePaisa ?? 0)),
         message:
           unit > item.price
-            ? t.priceWentUp.replace("{currency}", currencySymbol).replace("{oldPrice}", String(item.price)).replace("{newPrice}", String(unit))
-            : t.priceDropped.replace("{currency}", currencySymbol).replace("{oldPrice}", String(item.price)).replace("{newPrice}", String(unit)),
+            ? t.priceWentUp.replace("{currency}", currencySymbol).replace("{oldPrice}", showPrice(item.price)).replace("{newPrice}", showPrice(unit))
+            : t.priceDropped.replace("{currency}", currencySymbol).replace("{oldPrice}", showPrice(item.price)).replace("{newPrice}", showPrice(unit)),
       };
     }
     return { kind: "ok" };
@@ -202,6 +216,7 @@ export default function Cart({
     (sum, item) => sum + Math.max(0, (item.originalPrice ?? item.price) - item.price) * item.quantity,
     0
   );
+  // the first row of the price details is the full price: less the discount, plus the dressing, it is the total amount at the end
   const dressingTotal = orderable.reduce((sum, item) => sum + (item.dressingCharge ?? 0) * item.quantity, 0);
 
   const handleCheckoutClick = () => {
@@ -392,11 +407,11 @@ export default function Cart({
                       <div className="cart-item-price-wrap">
                         <strong className="cart-item-price">
                           {currencySymbol}{" "}
-                          {item.price * item.quantity}
+                          {showPrice(item.price * item.quantity)}
                         </strong>
                         {item.quantity > 1 && (
                           <small className="cart-item-unit-price">
-                            {t.eachPrice.replace("{currency}", currencySymbol).replace("{price}", String(item.price))}
+                            {t.eachPrice.replace("{currency}", currencySymbol).replace("{price}", showPrice(item.price))}
                           </small>
                         )}
                       </div>
@@ -448,7 +463,7 @@ export default function Cart({
             <div className={`cart-price-details${priceDetailsOpen ? " is-open" : ""}`} aria-hidden={!priceDetailsOpen}>
               <div className="cart-price-details-inner">
                 <h3>{t.estimatedPriceTitle}</h3>
-                <div className="cart-price-row"><span>{t.totalItemsRow.replace("{count}", String(totalItemsCount)).replace("{items}", totalItemsCount === 1 ? t.itemSingle : t.itemPlural)}</span><span>{currencySymbol} {totalAmount.toFixed(2)}</span></div>
+                <div className="cart-price-row"><span>{t.totalItemsRow.replace("{count}", String(totalItemsCount)).replace("{items}", totalItemsCount === 1 ? t.itemSingle : t.itemPlural)}</span><span>{currencySymbol} {(totalAmount + discountAmount - dressingTotal).toFixed(2)}</span></div>
                 <div className="cart-price-row cart-price-discount"><span>{t.discount}</span><span>−{currencySymbol} {discountAmount.toFixed(2)}</span></div>
                 <div className="cart-price-row cart-price-discount"><span>{t.dressingPrice}</span><span>{currencySymbol} {dressingTotal.toFixed(2)}</span></div>
                 <div className="cart-price-row cart-price-total"><strong>{t.totalAmount}</strong><strong>{currencySymbol} {totalAmount.toFixed(2)}</strong></div>
@@ -463,7 +478,7 @@ export default function Cart({
               <span className="cart-checkout-text">{checking ? t.checkingItems : unresolved > 0 ? t.resolveItems.replace("{count}", String(unresolved)).replace("{items}", unresolved === 1 ? t.itemSingle : t.itemPlural) : t.proceedToCheckout}</span>
               <span className="cart-checkout-price">
                 {currencySymbol}{" "}
-                {totalAmount}
+                {showPrice(totalAmount)}
               </span>
             </button>
           </footer>
@@ -503,7 +518,7 @@ function RelatedCard({ product, currencySymbol, onAdd, addLabel }: { product: Pr
         </button>
       </div>
       <h3><Link href={`/${encodeURIComponent(product.id)}`}>{product.name}</Link></h3>
-      <div className="product-pricing"><strong>{currencySymbol} {variant.price}</strong>{variant.originalPrice > variant.price && <del>{currencySymbol} {variant.originalPrice}</del>}</div>
+      <div className="product-pricing"><strong>{currencySymbol} {showPrice(variant.price)}</strong>{variant.originalPrice > variant.price && <del>{currencySymbol} {showPrice(variant.originalPrice)}</del>}</div>
       <VariantChips name={product.name} variants={variants} selected={index} onSelect={setPicked} onMore={onAdd} />
       <div className="product-card-actions">
         <PackAction pack={variant} className="product-details-button" onAdd={onAdd}><CartIcon />{addLabel}</PackAction>

@@ -5,16 +5,17 @@ import RequireLogin from "@/components/auth/RequireLogin";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { fallbackImage, isRemoteImage } from "@/lib/api";
+import { fallbackImage, isRemoteImage, mediaSrc } from "@/lib/api";
 import { STATUS_TEXT, statusGroup } from "@/lib/orderStatus";
 import { myOrderCountsAction, myOrdersAction, type MyOrder } from "@/app/checkout-actions";
 import { OrderCardsSkeleton } from "@/components/skeleton/Skeletons";
 import "./MyOrders.css";
+import { shopText } from "@/lib/time";
 
 type OrderStatus = "upcoming" | "complete" | "cancel" | "refund";
 const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
 const tabOf = (o: MyOrder): OrderStatus => statusGroup(o.status);
-const dateText = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+const dateText = (iso: string) => shopText(iso, { day: "2-digit", month: "short", year: "numeric" });
 
 type OrderTab = "all" | OrderStatus;
 
@@ -172,7 +173,7 @@ function MyOrdersContent() {
               <ul className="my-order-items" aria-label="Items in this order">
                 {order.preview.map((item, index) => (
                   <li key={index}>
-                    <span className="my-order-item-image">{item.image && <Image src={item.image} alt="" fill sizes="32px" unoptimized={isRemoteImage(item.image)} onError={fallbackImage} />}</span>
+                    <span className="my-order-item-image"><Image src={mediaSrc(item.image)} alt="" fill sizes="32px" unoptimized={isRemoteImage(mediaSrc(item.image))} onError={fallbackImage} /></span>
                     <span className="my-order-item-name">{item.name}</span>
                     <span className="my-order-item-qty">{[item.pack, `Qty ${item.quantity}`].filter(Boolean).join(" · ")}</span>
                   </li>

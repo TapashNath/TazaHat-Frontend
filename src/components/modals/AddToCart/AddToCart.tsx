@@ -85,7 +85,7 @@ export default function AddToCart({ product, currency, saved, onToggleWishlist, 
   }, [product.id]);
   const cardVariants = product.variants?.length ? product.variants : [{ label: product.weight, amount: 1, unit: "pack", price: product.price, originalPrice: product.originalPrice, inStock: true, availableFromLabel: null }];
   const variants = detail && detail.packs.length
-    ? detail.packs.map(p => ({ id: p.id, label: p.label, amount: 1, unit: "pack", price: Math.round(p.pricePaisa / 100), originalPrice: Math.round(p.mrpPaisa / 100), inStock: p.inStock, availableFrom: p.availableFrom, availableFromLabel: p.availableFromLabel, ratePaisa: p.weight ? p.ratePaisa : null as number | null }))
+    ? detail.packs.map(p => ({ id: p.id, label: p.label, amount: 1, unit: "pack", price: p.pricePaisa / 100, originalPrice: p.mrpPaisa / 100, inStock: p.inStock, availableFrom: p.availableFrom, availableFromLabel: p.availableFromLabel, ratePaisa: p.weight ? p.ratePaisa : null as number | null }))
     : cardVariants.map(v => ({ ...v, ratePaisa: null as number | null }));
   const [variantIndex, setVariantIndex] = useState(() => firstOrderable(cardVariants, Math.max(0, cardVariants.findIndex(variant => variant.price === product.price))));
   const variant = variants[variantIndex] ?? variants[0];
@@ -100,12 +100,12 @@ export default function AddToCart({ product, currency, saved, onToggleWishlist, 
   const currentImage = galleryImages[Math.min(activeImage, galleryImages.length - 1)] ?? galleryImages[0];
   // hover zoom (lens + preview beside the picture) and tap zoom: the same as the product page
   const { galleryRef, lens, shownSrc, containerProps, imageProps, reset } = useImageZoom<HTMLDivElement>(hasThumbs);
-  const money = new Intl.NumberFormat("en-IN", { style: "currency", currency, minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const money = new Intl.NumberFormat("en-IN", { style: "currency", currency, minimumFractionDigits: 2, trailingZeroDisplay: "stripIfInteger" });
   const discount = variant.originalPrice > 0 ? Math.round((1 - variant.price / variant.originalPrice) * 100) : 0;
   const selectedPrice = (variant.price + dressingCharge) * quantity;
   const selectedOriginalPrice = (variant.originalPrice + dressingCharge) * quantity;
   const relatedProducts: Product[] = detail ? detail.related.map(cardToProduct) : [];
-  const relatedMoney = new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 });
+  const relatedMoney = new Intl.NumberFormat("en-IN", { style: "currency", currency, minimumFractionDigits: 2, trailingZeroDisplay: "stripIfInteger" });
   const cartItemId = `${product.id}-${variant.label}${dressing ? `-${dressing.id}` : ""}`;
   const isAddedToCart = addedVariantId === cartItemId;
   // opened from a product card there is no cart callback: the navbar, which owns the cart, listens for these events (same as the product page)

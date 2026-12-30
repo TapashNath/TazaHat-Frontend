@@ -46,7 +46,7 @@ export default function ProductsCatalog({ initial, total, categories, query, cit
     return new Intl.NumberFormat("en-IN", {
       style: "currency",
       currency: t.currency,
-      maximumFractionDigits: 0,
+      minimumFractionDigits: 2, trailingZeroDisplay: "stripIfInteger",
     });
   }, [t.currency]);
 

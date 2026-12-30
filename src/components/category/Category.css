@@ -130,7 +130,9 @@
 }
 
 .category-card--pill .category-details {
-  height: 46%;
+  /* grows upwards when the name takes two lines, so the arrow at the end is never cut off */
+  height: auto;
+  min-height: 46%;
   justify-content: flex-start;
   padding: 18% 8px 10px;
   background: transparent;

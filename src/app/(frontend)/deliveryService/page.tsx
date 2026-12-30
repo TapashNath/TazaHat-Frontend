@@ -11,6 +11,7 @@ import {
   type SupportedLang,
 } from "@/components/navbar/Navbar";
 import "./DeliveryService.css";
+import { shopDay } from "@/lib/time";
 
 const textMap: Record<SupportedLang, typeof englishText> = {
   en: englishText,
@@ -445,7 +446,7 @@ export default function DeliveryServicePage() {
                     value={pickupDate}
                     onChange={e => setPickupDate(e.target.value)}
                     placeholder={t.choosePickupDatePlaceholder}
-                    min={new Date().toISOString().split("T")[0]}
+                    min={shopDay()}
                     required
                     aria-label={t.choosePickupDateAria}
                   />

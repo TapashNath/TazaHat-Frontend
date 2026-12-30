@@ -23,7 +23,7 @@ export async function getSiteIdentity() {
   const v = s.updatedAt ? encodeURIComponent(s.updatedAt) : "";
   const ver = (u: string | null | undefined) => (u && v ? `${u}${u.includes("?") ? "&" : "?"}v=${v}` : u || "");
   const font = BRAND_FONTS.includes(s.brandFont ?? "") ? (s.brandFont as string) : "";
-  return { origin, v, font, name: s.appName || "Our store", tagline: s.tagline?.trim() || "", logoPath: ver(s.logoUrl), noImagePath: ver(s.noImageUrl), logo: absoluteUrl(origin, ver(s.logoUrl)) ?? `${origin}/images/logo.webp`, favicon: absoluteUrl(origin, ver(s.faviconUrl)) ?? absoluteUrl(origin, ver(s.logoUrl)) ?? `${origin}/images/logo.webp`, phone: s.supportPhone, email: s.supportEmail };
+  return { origin, v, font, maintenance: s.maintenanceMode === true, name: s.appName || "Our store", tagline: s.tagline?.trim() || "", logoPath: ver(s.logoUrl), noImagePath: ver(s.noImageUrl), logo: absoluteUrl(origin, ver(s.logoUrl)) ?? `${origin}/images/logo.webp`, favicon: absoluteUrl(origin, ver(s.faviconUrl)) ?? absoluteUrl(origin, ver(s.logoUrl)) ?? `${origin}/images/logo.webp`, phone: s.supportPhone, email: s.supportEmail };
 }
 
 /** the tab / share-card title: the name, then the tagline set in the CRM when there is one */

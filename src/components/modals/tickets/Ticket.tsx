@@ -8,6 +8,7 @@ import englishText from "@/app/(frontend)/profile/english.json";
 import bengaliText from "@/app/(frontend)/profile/bengali.json";
 import hindiText from "@/app/(frontend)/profile/hindi.json";
 import "./Ticket.css";
+import { shopText } from "@/lib/time";
 
 const textMap: Record<SupportedLang, typeof englishText> = {
   en: englishText,
@@ -107,14 +108,13 @@ export default function Ticket({ onClose, onNewTicket }: TicketProps) {
     return [{ message, hasReply }];
   });
 
-  const formatDate = (value: string) => new Intl.DateTimeFormat(t.locale, {
+  const formatDate = (value: string) => shopText(value, {
     day: "numeric",
     month: "short",
     year: "numeric",
     hour: "numeric",
     minute: "2-digit",
-    timeZone: "Asia/Kolkata",
-  }).format(new Date(value));
+  }, t.locale);
 
   return (
     <dialog

@@ -55,7 +55,7 @@ export default function ProductDetailView({ detail }: { detail: ApiProductDetail
   const [currentLang] = useLanguage();
 
   const t = textMap[currentLang] || englishText;
-  const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: t.currency, maximumFractionDigits: 0 });
+  const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: t.currency, minimumFractionDigits: 2, trailingZeroDisplay: "stripIfInteger" });
 
   const isFish = /fish|seafood/i.test(detail.category.slug + detail.category.name);
   const trustItems = isFish ? t.fishTrust : t.generalTrust;
@@ -141,8 +141,8 @@ export default function ProductDetailView({ detail }: { detail: ApiProductDetail
   // the instruction box only appears when a custom cut is chosen
   const isCustomDressing = !!dressing && /custom/i.test(dressing.name);
   const dressingCharge = dressing ? dressingChargeRupees(dressing.chargePaisa, pack?.grams) : 0;
-  const unitPrice = pack ? Math.round(pack.pricePaisa / 100) + dressingCharge : 0;
-  const unitMrp = pack ? Math.round(pack.mrpPaisa / 100) + dressingCharge : 0;
+  const unitPrice = pack ? pack.pricePaisa / 100 + dressingCharge : 0;
+  const unitMrp = pack ? pack.mrpPaisa / 100 + dressingCharge : 0;
   const mainImage = gallery[Math.min(activeImage, gallery.length - 1)];
   // short description; when the product has none, the start of the full description
   const longText = plainText(detail.description);

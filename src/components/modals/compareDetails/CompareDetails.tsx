@@ -52,7 +52,7 @@ function describe(p: CompareProduct, detail: Detail, t: typeof englishText) {
     : !packs.length ? t.notSold
     : orderable.length ? t.inStockCount.replace("{available}", String(orderable.length)).replace("{total}", String(packs.length)).replace("{unit}", packs.length === 1 ? t.sizeSingle : t.sizePlural)
     : upcoming ? t.availableFrom.replace("{date}", upcoming.availableFromLabel ?? "") : t.outOfStock;
-  const startingPrice = packs.length ? Math.min(...packs.map(x => Math.round(x.pricePaisa / 100))) : null;
+  const startingPrice = packs.length ? Math.min(...packs.map(x => x.pricePaisa / 100)) : null;
   const perKg = detail?.ratePerKgPaisa ? Math.round(detail.ratePerKgPaisa / 100) : null;
   return {
     price, original, packs, pack, availability, dressingRequired: !!detail?.dressingRequired, availabilityText, startingPrice, perKg,
@@ -176,7 +176,7 @@ export default function CompareDetails({ products, onClose, onBackToList }: Comp
   const addToCart = (p: CompareProduct, side: Side, which: "A" | "B") => {
     // with the live data: the compared pack (or the first one that can be ordered), at its real price; without it: as it was compared
     const item = side.pack
-      ? { id: `${p.id}-${side.pack.label}`, name: shortName(p.name), image: side.image, price: Math.round(side.pack.pricePaisa / 100), originalPrice: Math.round(side.pack.mrpPaisa / 100), weight: side.pack.label, quantity: 1 }
+      ? { id: `${p.id}-${side.pack.label}`, name: shortName(p.name), image: side.image, price: side.pack.pricePaisa / 100, originalPrice: side.pack.mrpPaisa / 100, weight: side.pack.label, quantity: 1 }
       : { id: p.id, name: p.name, image: p.image, price: side.price, originalPrice: side.original > side.price ? side.original : undefined, weight: p.unit || "1 pack", quantity: 1 };
     window.dispatchEvent(new CustomEvent("tazahat:add-cart-item", { detail: item }));
     if (which === "A") { setAddedA(true); setTimeout(() => setAddedA(false), 1600); }

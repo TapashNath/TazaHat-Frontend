@@ -4,6 +4,9 @@
 
 /* Hide page scrollbar while preserving normal scrolling */
 html {
+  /* the shop has one look, a light one: without this a dark browser or app window shows its own black behind the dark text */
+  color-scheme: light;
+  background: #fff;
   scrollbar-width: none;
 }
 

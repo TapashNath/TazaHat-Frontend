@@ -13,6 +13,7 @@ import { checkoutOptionsAction, checkoutQuoteAction, placeOrderAction, type Chec
 import type { CartItem } from "@/components/modals/cart/Cart";
 import { fallbackImage, isRemoteImage } from "@/lib/api";
 import "./Checkout.css";
+import { dayText, shopText } from "@/lib/time";
 
 const CART_STORAGE_KEY = "tazahat-cart-v1";
 const money = (paisa: number) => `₹${(paisa / 100).toFixed(2)}`;
@@ -58,7 +59,7 @@ const writeCart = (items: CartItem[]) => {
   try { window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items)); } catch { /* private mode */ }
   window.dispatchEvent(new StorageEvent("storage", { key: CART_STORAGE_KEY }));
 };
-const longDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", weekday: "long", timeZone: "UTC" });
+const longDate = (iso: string) => dayText(iso, { day: "2-digit", month: "short", year: "numeric", weekday: "long" }, "en-GB");
 
 function CheckoutContent() {
   const router = useRouter();
@@ -97,6 +98,8 @@ function CheckoutContent() {
     checkoutOptionsAction().then(o => {
       setOptions(o);
       if (o) {
+        // the way to pay that is open (cash, unless the shop switched it off)
+        setPayment(current => o.payments.find(p => p.id === current)?.enabled === false ? o.payments.find(p => p.enabled)?.id ?? current : current);
         setDate(current => current || o.dates[0]?.date || "");
         setSlotId(current => current || o.slots.find(s => s.chargePaisa === 0)?.id || o.slots[0]?.id || "");
         setStoreId(current => current || o.pickupStores[0]?.id || "");
@@ -171,6 +174,7 @@ function CheckoutContent() {
     const res = await placeOrderAction({ lines, deliveryType, addressId: deliveryType === "HOME_DELIVERY" ? addressId || null : null, storeId: deliveryType === "STORE_PICKUP" ? storeId || null : null, deliveryDate: date, slotId, useWallet, couponCode: quote?.couponCode ?? null, paymentMethod: payment });
     if (!res.ok) { setSubmitting(false); showToast(`Error: ${res.error}`); return; }
     writeCart([]);
+    if (res.payUrl) { window.location.href = res.payUrl; return; } // the order is placed; the gateway brings the customer back to it
     try { window.sessionStorage.setItem("tazahat-flash", "Order Submit Successfully."); } catch { /* shown only when storage works */ }
     router.push("/orders");
   };
@@ -233,7 +237,7 @@ function CheckoutContent() {
   const couponMessage = couponCode && !quoting && quote?.couponError ? quote.couponError : "";
   const hasCoupon = !!quote?.couponCode && (quote.couponDiscountPaisa ?? 0) > 0;
   const couponList = (quote?.couponOptions ?? []).filter(o => o.code !== quote?.couponCode);
-  const onlinePay = options?.payments.find(p => p.id === "ONLINE");
+  const onlinePay = options?.payments.find(p => p.id === "ONLINE"), codPay = options?.payments.find(p => p.id === "COD");
   const fee = (paisa: number) => (paisa > 0 ? money(paisa) : "Free");
 
   return (
@@ -296,8 +300,8 @@ function CheckoutContent() {
           <section className="checkout-section checkout-payment-section">
             <div className="checkout-section-heading"><span className="checkout-icon"><Icon name="card" /></span><div><h2>Payment Option <b>*</b></h2><p>Select your preferred payment method</p></div></div>
             <div className="checkout-options checkout-payment-options">
-              <button type="button" aria-disabled={!onlinePay?.enabled} disabled={!onlinePay?.enabled} className={`checkout-choice is-disabled${payment === "ONLINE" ? " selected" : ""}`} onClick={() => onlinePay?.enabled && setPayment("ONLINE")}><span className={`checkout-radio${payment === "ONLINE" ? " checked" : ""}`}/><span className="checkout-choice-icon">▰</span><strong>Online Payment</strong><small className="checkout-soon">{onlinePay?.note ?? "Coming soon"}</small></button>
-              <button type="button" aria-pressed={payment === "COD"} className={`checkout-choice${payment === "COD" ? " selected" : ""}`} onClick={() => setPayment("COD")}><span className={`checkout-radio${payment === "COD" ? " checked" : ""}`}/><span className="checkout-choice-icon">♧</span><strong>{deliveryType === "HOME_DELIVERY" ? "Cash On Delivery" : "Pay at Store"}</strong></button>
+              <button type="button" aria-disabled={!onlinePay?.enabled} disabled={!onlinePay?.enabled} aria-pressed={payment === "ONLINE"} className={`checkout-choice${onlinePay?.enabled ? "" : " is-disabled"}${payment === "ONLINE" ? " selected" : ""}`} onClick={() => onlinePay?.enabled && setPayment("ONLINE")}><span className={`checkout-radio${payment === "ONLINE" ? " checked" : ""}`}/><span className="checkout-choice-icon">▰</span><strong>Online Payment</strong><small className="checkout-soon">{onlinePay?.note ?? "Coming soon"}</small></button>
+              <button type="button" aria-pressed={payment === "COD"} disabled={codPay?.enabled === false} className={`checkout-choice${codPay?.enabled === false ? " is-disabled" : ""}${payment === "COD" ? " selected" : ""}`} onClick={() => setPayment("COD")}><span className={`checkout-radio${payment === "COD" ? " checked" : ""}`}/><span className="checkout-choice-icon">♧</span><strong>{deliveryType === "HOME_DELIVERY" ? "Cash On Delivery" : "Pay at Store"}</strong>{codPay?.enabled === false && <small className="checkout-soon">{codPay.note}</small>}</button>
             </div>
             {(options?.walletBalancePaisa ?? 0) > 0 && <label className="checkout-wallet"><input type="checkbox" checked={useWallet} onChange={e => setUseWallet(e.target.checked)}/> Use my wallet balance ({money(options!.walletBalancePaisa)})</label>}
           </section>
@@ -318,7 +322,7 @@ function CheckoutContent() {
                 <div className="checkout-coupon-card" key={o.code}>
                   <b>{o.name}</b>
                   <span className="checkout-coupon-code">{o.code}</span>
-                  <span className="checkout-coupon-save">Save {money(o.discountPaisa)}{o.expiresAt ? ` · till ${new Date(o.expiresAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}` : ""}</span>
+                  <span className="checkout-coupon-save">Save {money(o.discountPaisa)}{o.expiresAt ? ` · till ${shopText(o.expiresAt, { day: "2-digit", month: "short" })}` : ""}</span>
                   <button type="button" onClick={() => applyCoupon(o.code)} disabled={quoting}>Apply</button>
                 </div>
               ))}
@@ -333,12 +337,13 @@ function CheckoutContent() {
             <div className="checkout-price-row"><span className="checkout-lightning">ϟ</span><span>Fast Processing Charge</span><b>{fee(quote?.slotFeePaisa ?? 0)}</b></div>
             <div className="checkout-price-row"><Icon name="tag"/><span>Promo{hasCoupon ? ` (${quote!.couponCode})` : ""}</span><b>{hasCoupon ? `−${money(quote!.couponDiscountPaisa)}` : money(0)}</b></div>
             {(quote?.walletUsedPaisa ?? 0) > 0 && <div className="checkout-price-row"><Icon name="card"/><span>Wallet</span><b>−{money(quote!.walletUsedPaisa)}</b></div>}
+            {(quote?.roundOffPaisa ?? 0) !== 0 && <div className="checkout-price-row"><Icon name="tag"/><span>Round off</span><b>{quote!.roundOffPaisa! > 0 ? "+" : "−"}{money(Math.abs(quote!.roundOffPaisa!))}</b></div>}
           </div>
           {quote?.notes.map(n => <p className="checkout-hint" key={n}>{n}</p>)}
           <div className="checkout-total"><span>₹</span><strong>{(quote?.walletUsedPaisa ?? 0) > 0 ? "To Pay" : "Total Amount"}</strong><b>{money(quote?.payablePaisa ?? 0)}</b></div>
           {quoteError && <p className="checkout-blocker" role="alert">{quoteError}</p>}
           {showBlockers.map(b => <p className="checkout-blocker" role="alert" key={b}>{b}</p>)}
-          <button type="button" className="checkout-proceed" disabled={quoting || submitting || !cart?.length} onClick={proceed}><span>🛒</span>{submitting ? "PLACING ORDER…" : quoting ? "UPDATING…" : "PLACE ORDER"}<span>›</span></button>
+          <button type="button" className="checkout-proceed" disabled={quoting || submitting || !cart?.length} onClick={proceed}><span>🛒</span>{submitting ? "PLACING ORDER…" : quoting ? "UPDATING…" : payment === "ONLINE" ? "PLACE ORDER & PAY" : "PLACE ORDER"}<span>›</span></button>
           <div className="checkout-promo-art"><div className="checkout-promo-copy">Fresh<br/>From River<br/>To Your Table</div><Image src="/images/products/product--2.png" alt="Fresh fish" fill sizes="(max-width: 800px) 40vw, 300px"/></div>
         </aside>
       </div>

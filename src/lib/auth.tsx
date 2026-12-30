@@ -93,10 +93,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // the live stream (Server-Sent Events from this site's own server, which holds the websocket to the backend); the browser reconnects by itself
   useEffect(() => {
     if (!user || typeof EventSource === "undefined") return;
-    const source = new EventSource("/api/realtime");
-    source.onopen = () => setLive(true);
-    source.onerror = () => setLive(false);
-    source.onmessage = (event) => {
+    let source: EventSource | null = null;
+    const onMessage = (event: MessageEvent) => {
       try {
         const message = JSON.parse(event.data) as { event?: string; notification?: Record<string, unknown>; id?: string; number?: string; ids?: string[] | null; unread?: number };
         if (message.event === "notification" && message.notification) onLive(message.notification);
@@ -119,8 +117,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         else if (message.event === "cart") window.dispatchEvent(new CustomEvent("tazahat:cart-remote", { detail: message }));
       } catch { /* not for us */ }
     };
-    return () => { source.close(); setLive(false); };
-  }, [user, onLive]);
+    const open = () => {
+      source = new EventSource("/api/realtime");
+      source.onopen = () => setLive(true);
+      source.onerror = () => setLive(false);
+      source.onmessage = onMessage;
+    };
+    const close = () => { source?.close(); source = null; setLive(false); };
+    // a left page is kept by the browser for "Back" with its stream still open, and six open streams block every further page
+    const back = (event: PageTransitionEvent) => { if (event.persisted && !source) { open(); void reloadNotifications(); } };
+    open();
+    window.addEventListener("pagehide", close);
+    window.addEventListener("pageshow", back);
+    return () => { window.removeEventListener("pagehide", close); window.removeEventListener("pageshow", back); close(); };
+  }, [user, onLive, reloadNotifications]);
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), 7000);

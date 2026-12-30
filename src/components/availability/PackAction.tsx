@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useAuth } from "@/lib/auth";
 import type { PackAvailability } from "@/lib/api";
 import "./PackAction.css";
+import { dayText } from "@/lib/time";
 
 /**
  * What the buy button of a pack shows:
@@ -46,7 +47,7 @@ export function AvailableFromButton({ label, className = "" }: { label: string; 
   );
 }
 
-const fullDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
+const fullDay = (iso: string) => dayText(iso, { weekday: "long", day: "numeric", month: "short" });
 
 /** the sentence under the size picker on the product page and in the quick view: when it starts, or that it is sold out and Notify me is there */
 export function AvailabilityNote({ pack }: { pack?: PackAvailability | null }) {

@@ -89,11 +89,11 @@ function packUnit(amount: number, unit: string): { amount: number; unit: string 
 
 /** An API product card in the shape the existing product components expect. Ratings are not in the API, so they stay 0 (and are hidden). */
 export function cardToProduct(c: ApiCard): Product {
-  const price = Math.round((c.pricePaisa ?? 0) / 100);
-  const mrp = Math.round((c.mrpPaisa ?? c.pricePaisa ?? 0) / 100);
+  const price = (c.pricePaisa ?? 0) / 100;
+  const mrp = (c.mrpPaisa ?? c.pricePaisa ?? 0) / 100;
   const label = c.fromLabel ?? (c.unit ? `1 ${c.unit}` : "1 pack");
   const variants = c.packs?.length
-    ? c.packs.map((p) => ({ id: p.id, label: p.label, ...packUnit(p.amount, p.unit), price: Math.round(p.pricePaisa / 100), originalPrice: Math.round(p.mrpPaisa / 100), inStock: p.inStock, availableFromLabel: p.availableFromLabel, availableFrom: p.availableFrom }))
+    ? c.packs.map((p) => ({ id: p.id, label: p.label, ...packUnit(p.amount, p.unit), price: p.pricePaisa / 100, originalPrice: p.mrpPaisa / 100, inStock: p.inStock, availableFromLabel: p.availableFromLabel, availableFrom: p.availableFrom }))
     : [{ label, amount: 1, unit: c.unit ?? "pack", price, originalPrice: mrp }];
   return {
     id: c.slug,

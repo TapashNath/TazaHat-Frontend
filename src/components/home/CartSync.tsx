@@ -15,8 +15,8 @@ const sigOf = (l: { variantId: string; cuttingTypeId?: string | null; quantity: 
 /** a line from the server as this browser's own cart item (the same ids the product page and the pop-ups use) */
 const toItem = (l: RemoteCartLine): CartItem => ({
   id: `${l.slug ?? l.variantId}-${l.packLabel ?? ""}${l.cuttingTypeId ? `-${l.cuttingTypeId}` : ""}`,
-  name: l.name, image: mediaSrc(l.image), price: Math.round(l.unitPaisa / 100), originalPrice: Math.round(l.mrpUnitPaisa / 100), slug: l.slug ?? undefined,
-  variantId: l.variantId, packLabel: l.packLabel ?? undefined, cuttingTypeId: l.cuttingTypeId, dressingName: l.dressingName ?? undefined, dressingCharge: Math.round(l.dressingPaisa / 100),
+  name: l.name, image: mediaSrc(l.image), price: l.unitPaisa / 100, originalPrice: l.mrpUnitPaisa / 100, slug: l.slug ?? undefined,
+  variantId: l.variantId, packLabel: l.packLabel ?? undefined, cuttingTypeId: l.cuttingTypeId, dressingName: l.dressingName ?? undefined, dressingCharge: l.dressingPaisa / 100,
   instruction: l.note ?? undefined, weight: `${l.packLabel ?? ""}${l.dressingName ? ` · ${l.dressingName}` : ""}`, quantity: l.quantity,
 });
 

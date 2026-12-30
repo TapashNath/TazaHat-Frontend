@@ -25,6 +25,8 @@ export interface QuoteLine {
 }
 export interface CheckoutQuote {
   lines: QuoteLine[]; itemsPaisa: number; dressingPaisa: number; discountPaisa: number; deliveryPaisa: number; convenienceFeePaisa: number; slotFeePaisa: number;
+  /** what rounding the total to a whole rupee added or took away */
+  roundOffPaisa?: number;
   totalPaisa: number; walletBalancePaisa: number; walletUsedPaisa: number; payablePaisa: number; blockers: string[]; notes: string[];
   slot: { id: string; name: string; time: string | null; chargePaisa: number } | null;
   popup: CheckoutPopup | null; today: { isToday: boolean; processingHours: number };
@@ -64,13 +66,20 @@ export async function checkoutQuoteAction(input: CheckoutQuoteInput): Promise<{ 
 }
 
 /** Sends the order. The server prices it again and refuses anything the page should not have allowed. */
-export async function placeOrderAction(input: CheckoutQuoteInput & { paymentMethod: "COD" | "ONLINE" }): Promise<{ ok: true; orderNumber: string } | { ok: false; error: string }> {
+export async function placeOrderAction(input: CheckoutQuoteInput & { paymentMethod: "COD" | "ONLINE" }): Promise<{ ok: true; orderNumber: string; payUrl: string | null } | { ok: false; error: string }> {
   const city = await readCityCookie();
   if (!city) return { ok: false, error: "Choose your delivery city first." };
   const body = orderBody(city.id, input);
   if (!body.lines.length) return { ok: false, error: "Your cart is empty." };
-  const res = await userApi<{ orderNumber: string }>("/orders", { method: "POST", body: { ...body, paymentMethod: input.paymentMethod === "ONLINE" ? "ONLINE" : "COD" } });
-  return res.ok ? { ok: true, orderNumber: res.data.orderNumber } : { ok: false, error: res.message };
+  const res = await userApi<{ orderNumber: string; payUrl?: string | null }>("/orders", { method: "POST", body: { ...body, paymentMethod: input.paymentMethod === "ONLINE" ? "ONLINE" : "COD" } });
+  return res.ok ? { ok: true, orderNumber: res.data.orderNumber, payUrl: res.data.payUrl ?? null } : { ok: false, error: res.message };
+}
+
+/** the address of the page where an order (or what is still due of it) can be paid online */
+export async function payOrderAction(ref: string): Promise<{ ok: true; payUrl: string } | { ok: false; error: string }> {
+  if (!/^[\w-]{1,60}$/.test(ref)) return { ok: false, error: "Order not found" };
+  const res = await userApi<{ payUrl: string }>(`/orders/${encodeURIComponent(ref)}/pay`, { method: "POST", body: { source: "WEB" } });
+  return res.ok ? { ok: true, payUrl: res.data.payUrl } : { ok: false, error: res.message };
 }
 
 export interface MyOrder {
@@ -90,11 +99,13 @@ export async function myOrdersAction(page = 1, group: OrderGroup = "all"): Promi
 
 export interface MyOrderDetail {
   id: string; cityId: string | null; orderNumber: string; status: MyOrder["status"]; placedAt: string; deliveryDate: string | null; deliverySlotName: string | null; deliverySlotLabel: string | null;
+  /** what can be paid online now (0 = nothing, or online payment is off) */
+  payOnlinePaisa?: number;
   deliveryType: string; paymentMethod: string; paymentState: string; address: Record<string, string | number | null> | null; legacyAddressText: string | null;
   store: { name: string; areaName: string | null; pincode: string | null; phone: string } | null;
   editable: boolean; cancelMode: "direct" | "request" | null; cancelReason: string | null; paidPaisa: number;
   totals: { itemCount: number; deliveryFeePaisa: number; deliveryTimeFeePaisa: number; cuttingFeePaisa: number; convenienceFeePaisa: number; estimatedTotalPaisa: number; billTotalPaisa: number; adjustmentPaisa: number; discountPaisa: number; couponDiscountPaisa: number; /** saved against the MRP (only shown) */ savedPaisa?: number };
-  items: { id: string; name: string; slug: string | null; image: string | null; weight: boolean; linePaisa: number; estimatedLinePaisa: number; packLabel: string | null; dressing: string | null; instruction: string | null; quantity: number; unitPricePaisa: number; dressingUnitPaisa: number; status: MyOrder["status"]; cancelled: boolean; orderedMeasurement: number; billedMeasurement: number; variantId: string | null; cuttingTypeId: string | null; cancelStatus: "NONE" | "PENDING" | "REJECTED" | "CONFIRMED"; cancelNote: string | null; canEdit: boolean; canCancel: boolean; finalLinePaisa: number | null }[];
+  items: { id: string; name: string; slug: string | null; image: string | null; weight: boolean; linePaisa: number; estimatedLinePaisa: number; packLabel: string | null; finalDressingPaisa?: number | null; dressing: string | null; instruction: string | null; quantity: number; unitPricePaisa: number; dressingUnitPaisa: number; status: MyOrder["status"]; cancelled: boolean; orderedMeasurement: number; billedMeasurement: number; variantId: string | null; cuttingTypeId: string | null; cancelStatus: "NONE" | "PENDING" | "REJECTED" | "CONFIRMED"; cancelNote: string | null; canEdit: boolean; canCancel: boolean; finalLinePaisa: number | null }[];
 }
 
 export async function myOrderAction(ref: string): Promise<MyOrderDetail | null> {

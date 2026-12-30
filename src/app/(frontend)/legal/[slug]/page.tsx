@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getLegalDoc } from "@/lib/server/api";
 import "./Legal.css";
+import { shopText } from "@/lib/time";
 
 const plain = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
@@ -24,7 +25,7 @@ export default async function LegalPage({ params }: { params: Promise<{ slug: st
       <nav className="legal-crumbs" aria-label="Breadcrumb"><Link href="/">Home</Link><span aria-hidden="true">›</span><span>{doc.title}</span></nav>
       <article className="legal-card">
         <h1>{doc.title}</h1>
-        <p className="legal-updated">Last updated {new Date(doc.updatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}</p>
+        <p className="legal-updated">Last updated {shopText(doc.updatedAt, { day: "numeric", month: "long", year: "numeric" })}</p>
         <div className="legal-body" dangerouslySetInnerHTML={{ __html: doc.html }} />
       </article>
     </main>
